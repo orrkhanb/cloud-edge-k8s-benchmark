@@ -1,0 +1,40 @@
+# Deploy on APAC server (Singapore / Tokyo / Hong Kong)
+# docker-compose -f docker-compose.apac.yml up -d
+
+version: "3.9"
+
+services:
+  benchmark:
+    image: ${REGISTRY:-ghcr.io/orrkhanb}/geoedge-benchmark:${TAG:-latest}
+    container_name: benchmark
+    ports:
+      - "8080:8080"
+    environment:
+      REGION: apac-singapore
+      ZONE: ${ZONE:-ap-southeast-1a}
+      DEPLOYMENT_TIER: edge
+      LOCATION_LABEL: "APAC — Singapore"
+      LATITUDE: "1.3521"
+      LONGITUDE: "103.8198"
+      LOG_LEVEL: INFO
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  prometheus:
+    image: prom/prometheus:v2.52.0
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=30d"
+    restart: unless-stopped
+
+volumes:
+  prometheus_data:

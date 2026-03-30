@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.env
+*.egg-info/
+
+# Node
+node_modules/
+frontend/dist/
+frontend/.env*
+!frontend/.env.example
+
+# Terraform
+infra/terraform/.terraform/
+infra/terraform/*.tfstate
+infra/terraform/*.tfstate.backup
+infra/terraform/.terraform.lock.hcl
+infra/terraform/terraform.tfvars
+!infra/terraform/terraform.tfvars.example
+
+# Ansible
+infra/ansible/*.retry
+infra/ansible/vault_password
+
+# Docker
+*.tar
+*.tar.gz
+
+# k6 results
+load-tests/results/
+results/raw/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp

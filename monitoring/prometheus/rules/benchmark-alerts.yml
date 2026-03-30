@@ -1,0 +1,38 @@
+groups:
+  - name: geoedge.benchmark
+    interval: 30s
+    rules:
+      # High latency
+      - alert: HighP99Latency
+        expr: |
+          histogram_quantile(0.99,
+            rate(benchmark_http_duration_seconds_bucket{path="/ping"}[5m])
+          ) > 0.5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High p99 latency on {{ $labels.region }}"
+          description: "p99 RTT > 500ms for region {{ $labels.region }} (current: {{ $value | humanizeDuration }})"
+
+      # Service down
+      - alert: BenchmarkNodeDown
+        expr: up{job=~"benchmark.*"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Benchmark node unreachable: {{ $labels.job }}"
+          description: "Prometheus cannot scrape {{ $labels.job }}"
+
+      # High error rate
+      - alert: HighErrorRate
+        expr: |
+          rate(benchmark_requests_total{status="error"}[5m])
+          /
+          rate(benchmark_requests_total[5m]) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Error rate > 5% on {{ $labels.region }}"

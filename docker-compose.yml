@@ -1,0 +1,105 @@
+# Local development — both servers + frontend on one machine
+# EU node: http://localhost:8081
+# APAC node: http://localhost:8082
+# Frontend: http://localhost:3000
+
+version: "3.9"
+
+services:
+  benchmark-eu:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    image: geoedge-benchmark:latest
+    container_name: benchmark-eu
+    ports:
+      - "8081:8080"
+    environment:
+      REGION: eu-frankfurt
+      ZONE: eu-central-1a
+      DEPLOYMENT_TIER: cloud
+      LOCATION_LABEL: "EU — Frankfurt"
+      LATITUDE: "50.1109"
+      LONGITUDE: "8.6821"
+      LOG_LEVEL: INFO
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  benchmark-apac:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    image: geoedge-benchmark:latest
+    container_name: benchmark-apac
+    ports:
+      - "8082:8080"
+    environment:
+      REGION: apac-singapore
+      ZONE: ap-southeast-1a
+      DEPLOYMENT_TIER: edge
+      LOCATION_LABEL: "APAC — Singapore"
+      LATITUDE: "1.3521"
+      LONGITUDE: "103.8198"
+      LOG_LEVEL: INFO
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_EU_SERVER_URL: http://localhost:8081
+        VITE_APAC_SERVER_URL: http://localhost:8082
+    container_name: benchmark-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - benchmark-eu
+      - benchmark-apac
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.52.0
+    container_name: benchmark-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/rules:/etc/prometheus/rules:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=30d"
+      - "--web.enable-lifecycle"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.0.0
+    container_name: benchmark-grafana
+    ports:
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: benchmark2024
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_FEATURE_TOGGLES_ENABLE: publicDashboards
+    volumes:
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+volumes:
+  prometheus_data:
+  grafana_data:

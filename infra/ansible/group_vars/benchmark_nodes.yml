@@ -1,0 +1,5 @@
+---
+image_tag: "latest"
+registry: "ghcr.io/orrkhanb"
+compose_dir: "/opt/geoedge"
+grafana_password: "changeme"        # override with ansible-vault

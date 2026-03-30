@@ -1,0 +1,24 @@
+---
+- name: Deploy GeoEdge benchmark stack
+  hosts: benchmark_nodes
+  become: true
+  gather_facts: true
+
+  roles:
+    - role: docker
+    - role: benchmark
+
+  post_tasks:
+    - name: Verify benchmark service is healthy
+      uri:
+        url: "http://localhost:8080/healthz"
+        method: GET
+        status_code: 200
+        timeout: 10
+      retries: 6
+      delay: 5
+      register: health_check
+
+    - name: Print benchmark URL
+      debug:
+        msg: "Benchmark running at http://{{ ansible_host }}:8080 ({{ region_label }})"

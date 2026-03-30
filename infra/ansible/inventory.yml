@@ -1,0 +1,23 @@
+all:
+  children:
+    benchmark_nodes:
+      hosts:
+        eu-frankfurt:
+          ansible_host: "{{ lookup('env', 'EU_SERVER_IP') | default('YOUR_EU_IP') }}"
+          ansible_user: ubuntu
+          ansible_ssh_private_key_file: ~/.ssh/your-key.pem
+          region_env: eu-frankfurt
+          region_label: "EU — Frankfurt"
+          deployment_tier: cloud
+          latitude: "50.1109"
+          longitude: "8.6821"
+
+        apac-singapore:
+          ansible_host: "{{ lookup('env', 'APAC_SERVER_IP') | default('YOUR_APAC_IP') }}"
+          ansible_user: ubuntu
+          ansible_ssh_private_key_file: ~/.ssh/your-key.pem
+          region_env: apac-singapore
+          region_label: "APAC — Singapore"
+          deployment_tier: edge
+          latitude: "1.3521"
+          longitude: "103.8198"

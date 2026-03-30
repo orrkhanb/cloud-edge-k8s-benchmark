@@ -1,0 +1,165 @@
+---
+# GeoEdge Benchmark — GitLab CI pipeline
+#
+# Stages: lint → test → build → security-scan → push → deploy
+
+variables:
+  REGISTRY: ghcr.io/orrkhanb
+  IMAGE_NAME: geoedge-benchmark
+  IMAGE_TAG: $CI_COMMIT_SHORT_SHA
+  DOCKER_BUILDKIT: "1"
+
+stages:
+  - lint
+  - test
+  - build
+  - security-scan
+  - push
+  - deploy
+
+# ── Lint ─────────────────────────────────────────────────────────────────────
+
+lint:python:
+  stage: lint
+  image: python:3.12-slim
+  script:
+    - pip install ruff --quiet
+    - ruff check app/src/
+  only:
+    - merge_requests
+    - main
+
+lint:frontend:
+  stage: lint
+  image: node:20-alpine
+  script:
+    - cd frontend && npm ci --prefer-offline
+    - npm run lint
+  cache:
+    key: "$CI_COMMIT_REF_SLUG-npm"
+    paths:
+      - frontend/node_modules/
+  only:
+    - merge_requests
+    - main
+
+# ── Test ──────────────────────────────────────────────────────────────────────
+
+test:unit:
+  stage: test
+  image: python:3.12-slim
+  script:
+    - pip install -r app/requirements.txt pytest httpx --quiet
+    - pytest app/tests/ -v --tb=short
+  only:
+    - merge_requests
+    - main
+
+# ── Build ─────────────────────────────────────────────────────────────────────
+
+build:app:
+  stage: build
+  image: docker:24
+  services:
+    - docker:24-dind
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login ghcr.io -u "$CI_REGISTRY_USER" --password-stdin
+  script:
+    - docker build
+        --cache-from $REGISTRY/$IMAGE_NAME:latest
+        --build-arg BUILDKIT_INLINE_CACHE=1
+        -t $REGISTRY/$IMAGE_NAME:$IMAGE_TAG
+        -t $REGISTRY/$IMAGE_NAME:latest
+        ./app
+    - docker save $REGISTRY/$IMAGE_NAME:$IMAGE_TAG | gzip > image.tar.gz
+  artifacts:
+    paths:
+      - image.tar.gz
+    expire_in: 1 hour
+
+build:frontend:
+  stage: build
+  image: node:20-alpine
+  script:
+    - cd frontend && npm ci --prefer-offline
+    - npm run build
+  artifacts:
+    paths:
+      - frontend/dist/
+    expire_in: 1 hour
+
+# ── Security scan ─────────────────────────────────────────────────────────────
+
+scan:trivy:
+  stage: security-scan
+  image: aquasec/trivy:latest
+  needs: [build:app]
+  before_script:
+    - gzip -d image.tar.gz
+  script:
+    - trivy image
+        --exit-code 1
+        --severity CRITICAL
+        --ignore-unfixed
+        --input image.tar
+  allow_failure: false
+
+# ── Push ──────────────────────────────────────────────────────────────────────
+
+push:app:
+  stage: push
+  image: docker:24
+  services:
+    - docker:24-dind
+  needs: [scan:trivy]
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login ghcr.io -u "$CI_REGISTRY_USER" --password-stdin
+    - gzip -d image.tar.gz
+    - docker load < image.tar
+  script:
+    - docker push $REGISTRY/$IMAGE_NAME:$IMAGE_TAG
+    - docker push $REGISTRY/$IMAGE_NAME:latest
+  only:
+    - main
+
+# ── Deploy ────────────────────────────────────────────────────────────────────
+
+.deploy_template: &deploy
+  stage: deploy
+  image: alpine:3.20
+  before_script:
+    - apk add --no-cache openssh-client
+    - eval $(ssh-agent -s)
+    - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
+    - mkdir -p ~/.ssh && chmod 700 ~/.ssh
+    - ssh-keyscan -H $SERVER_IP >> ~/.ssh/known_hosts
+  script:
+    - |
+      ssh ubuntu@$SERVER_IP "
+        cd /opt/geoedge &&
+        IMAGE_TAG=$IMAGE_TAG docker compose pull benchmark &&
+        docker compose up -d --no-deps benchmark
+      "
+    - |
+      ssh ubuntu@$SERVER_IP "
+        timeout 30 bash -c 'until curl -sf http://localhost:8080/healthz; do sleep 2; done'
+      "
+  only:
+    - main
+
+deploy:eu:
+  <<: *deploy
+  environment:
+    name: eu-frankfurt
+    url: http://$EU_SERVER_IP:8080
+  variables:
+    SERVER_IP: $EU_SERVER_IP
+
+deploy:apac:
+  <<: *deploy
+  environment:
+    name: apac-singapore
+    url: http://$APAC_SERVER_IP:8080
+  variables:
+    SERVER_IP: $APAC_SERVER_IP
+  when: manual

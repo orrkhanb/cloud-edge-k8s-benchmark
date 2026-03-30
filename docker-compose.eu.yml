@@ -1,0 +1,54 @@
+# Deploy on EU server (Frankfurt / Amsterdam)
+# docker-compose -f docker-compose.eu.yml up -d
+
+version: "3.9"
+
+services:
+  benchmark:
+    image: ${REGISTRY:-ghcr.io/orrkhanb}/geoedge-benchmark:${TAG:-latest}
+    container_name: benchmark
+    ports:
+      - "8080:8080"
+    environment:
+      REGION: eu-frankfurt
+      ZONE: ${ZONE:-eu-central-1a}
+      DEPLOYMENT_TIER: cloud
+      LOCATION_LABEL: "EU — Frankfurt"
+      LATITUDE: "50.1109"
+      LONGITUDE: "8.6821"
+      LOG_LEVEL: INFO
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  prometheus:
+    image: prom/prometheus:v2.52.0
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=30d"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.0.0
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-changeme}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    restart: unless-stopped
+
+volumes:
+  prometheus_data:
+  grafana_data:

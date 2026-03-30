@@ -1,0 +1,13 @@
+eu_aws_region   = "eu-central-1"
+apac_aws_region = "ap-southeast-1"
+instance_type   = "t3.small"
+key_pair_name   = "your-key-pair-name"
+
+# Restrict SSH/Grafana access to your IP
+admin_cidrs = ["YOUR_IP/32"]
+
+common_tags = {
+  Project   = "geoedge-benchmark"
+  ManagedBy = "terraform"
+  Owner     = "your-name"
+}

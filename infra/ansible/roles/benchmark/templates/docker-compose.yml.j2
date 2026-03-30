@@ -1,0 +1,52 @@
+version: "3.9"
+
+services:
+  benchmark:
+    image: {{ registry }}/geoedge-benchmark:{{ image_tag }}
+    container_name: benchmark
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      REGION: {{ region_env }}
+      ZONE: "{{ ansible_hostname }}"
+      DEPLOYMENT_TIER: {{ deployment_tier }}
+      LOCATION_LABEL: "{{ region_label }}"
+      LATITUDE: "{{ latitude }}"
+      LONGITUDE: "{{ longitude }}"
+      LOG_LEVEL: INFO
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  prometheus:
+    image: prom/prometheus:v2.52.0
+    container_name: prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - {{ compose_dir }}/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prom_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=30d"
+      - "--web.enable-lifecycle"
+
+  grafana:
+    image: grafana/grafana:11.0.0
+    container_name: grafana
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: {{ grafana_password }}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+
+volumes:
+  prom_data:
+  grafana_data:
